@@ -1,8 +1,8 @@
-
 package com.teacher.management
 
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
@@ -11,238 +11,343 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Bundle
 import android.view.Gravity
-import android.widget.*
-import android.text.InputType
 import android.view.View
+import android.widget.*
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : Activity() {
 
     private lateinit var db: SchoolDatabase
     private lateinit var root: LinearLayout
+    private var activeYear = "1406-1405"
 
-    private val navy = Color.rgb(16, 54, 100)
-    private val blue = Color.rgb(25, 100, 190)
-    private val light = Color.rgb(239, 245, 253)
-    private val dark = Color.rgb(30, 48, 75)
+    private val blue = Color.rgb(25, 75, 135)
+    private val darkBlue = Color.rgb(16, 48, 91)
+    private val light = Color.rgb(242, 246, 251)
+    private val requestCsv = 501
 
-    // سال تحصیلی پیش‌فرض
-    private val yearDefault = "1406-1405"
-
-    private val prefs by lazy {
-        getSharedPreferences("school_settings", MODE_PRIVATE)
-    }
-
-    private fun currentYear(): String =
-        prefs.getString("school_year", yearDefault) ?: yearDefault
-
-    private fun schoolName(): String =
-        prefs.getString(
-            "school_name",
-            "هنرستان آیت‌الله طالقانی بندر گناوه"
-        ) ?: "هنرستان آیت‌الله طالقانی بندر گناوه"
+    private val monthNames = arrayOf(
+        "فروردین", "اردیبهشت", "خرداد",
+        "تیر", "مرداد", "شهریور",
+        "مهر", "آبان", "آذر",
+        "دی", "بهمن", "اسفند"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         db = SchoolDatabase(this)
+        db.addYear("1406-1405")
 
-        // انتقال سال فعال قدیمی به سال تحصیلی جدید
-        val savedYear = prefs.getString("school_year", null)
+        val prefs = getSharedPreferences("teacher", MODE_PRIVATE)
+        val savedYear = prefs.getString("active_year", null)
 
-        if (savedYear == null || savedYear == "1405-1406") {
-            prefs.edit()
-                .putString("school_year", yearDefault)
-                .apply()
+        activeYear = if (savedYear == null || savedYear == "1405-1406") {
+            "1406-1405"
+        } else {
+            savedYear
         }
 
-        // اضافه کردن سال جدید بدون حذف سال‌ها و اطلاعات قبلی
-        db.addYear(yearDefault)
-
+        prefs.edit().putString("active_year", activeYear).apply()
         showDashboard()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, radius: Int = 18): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
-        }
-    }
-
-    private fun gradient(c1: Int, c2: Int): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(c1, c2)
-        ).apply {
-            cornerRadius = dp(18).toFloat()
-        }
-    }
-
     private fun setup(title: String) {
-        val scroll = ScrollView(this)
-
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(20))
+            setPadding(16, 12, 16, 12)
             setBackgroundColor(light)
         }
 
-        scroll.addView(root)
-        setContentView(scroll)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 24)
+        }
 
         val header = TextView(this).apply {
             text = title
             textSize = 21f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = gradient(navy, blue)
-            setPadding(dp(12), dp(20), dp(12), dp(20))
+            gravity = Gravity.CENTER
+            setPadding(12, 20, 12, 20)
+            background = rounded(blue, 18)
         }
 
-        root.addView(
-            header,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(15)
-            }
-        )
+        content.addView(header)
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        root.tag = content
     }
 
-    private fun addText(
-        value: String,
-        size: Float = 16f,
-        color: Int = dark,
-        bold: Boolean = false,
-        center: Boolean = false
-    ) {
-        val text = TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            gravity = if (center) Gravity.CENTER else Gravity.RIGHT
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), dp(9), dp(8), dp(9))
+    private fun content(): LinearLayout = root.tag as LinearLayout
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
         }
-        root.addView(text)
     }
 
-    private fun addButton(
-        title: String,
-        color1: Int = blue,
-        color2: Int = navy,
-        action: () -> Unit
-    ) {
-        val button = TextView(this).apply {
-            text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+    private fun addButton(text: String, action: () -> Unit) {
+        val button = Button(this).apply {
+            this.text = text
+            textSize = 15f
             setTextColor(Color.WHITE)
-            background = gradient(color1, color2)
-            setPadding(dp(12), dp(18), dp(12), dp(18))
-            elevation = dp(4).toFloat()
+            background = rounded(blue, 14)
+            isAllCaps = false
+            setPadding(8, 8, 8, 8)
             setOnClickListener { action() }
         }
 
-        root.addView(
-            button,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(11)
-            }
-        )
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.setMargins(0, 6, 0, 6)
+        content().addView(button, params)
     }
 
-    private fun addInput(
-        hint: String,
-        inputType: Int = InputType.TYPE_CLASS_TEXT
-    ): EditText {
+    private fun addText(text: String, size: Float = 16f) {
+        content().addView(TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(Color.DKGRAY)
+            setPadding(8, 10, 8, 10)
+        })
+    }
+
+    private fun field(hint: String, value: String = ""): EditText {
         val edit = EditText(this).apply {
             this.hint = hint
-            this.inputType = inputType
+            setText(value)
             textSize = 16f
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             setSingleLine(true)
-            background = rounded(Color.WHITE, 14)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setTextColor(Color.BLACK)
         }
 
-        root.addView(
-            edit,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(54)
-            ).apply {
-                bottomMargin = dp(10)
-            }
-        )
+        content().addView(edit)
         return edit
     }
 
-    private fun addFooter() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(18), dp(10), dp(10))
-            background = rounded(Color.WHITE, 18)
+    // فیلد تاریخ: ورود دستی یا انتخاب از تقویم شمسی
+    private fun dateField(
+        hint: String,
+        initial: String = ""
+    ): EditText {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        val origin = TextView(this).apply {
-            text = "خاستگاه طرح: هنرستان آیت‌الله طالقانی بندر گناوه"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(navy)
+        val edit = EditText(this).apply {
+            this.hint = hint
+            setText(initial)
+            textSize = 15f
+            setSingleLine(true)
         }
 
-        val label = TextView(this).apply {
-            text = "طراح و توسعه‌دهنده سامانه"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(dark)
-        }
-
-        val name = TextView(this).apply {
-            text = "مهندس علی پورمحمد"
-            textSize = 23f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(navy)
-            setPadding(0, dp(5), 0, dp(5))
-        }
-
-        box.addView(origin)
-        box.addView(label)
-        box.addView(name)
-
-        root.addView(
-            box,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(15)
+        val button = Button(this).apply {
+            text = "تقویم"
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(blue, 12)
+            setOnClickListener {
+                showJalaliCalendar(edit)
             }
-        )
+        }
+
+        row.addView(edit, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button, LinearLayout.LayoutParams(-2, -2))
+        content().addView(row)
+
+        return edit
     }
 
-    // سربرگ تصویری هنرستان
-    private fun addSchoolPhotoHeader() {
-        val frame = FrameLayout(this).apply {
-            background = gradient(navy, blue)
+    private fun back(action: () -> Unit = { showDashboard() }) {
+        addButton("بازگشت") { action() }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    // تقویم انتخاب سال، ماه و روز شمسی
+    private fun showJalaliCalendar(target: EditText) {
+        val current = normalizeDate(target.text.toString())
+            ?: todayJalali()
+
+        val parts = current.split("/")
+        var selectedYear = parts[0].toInt()
+        var selectedMonth = parts[1].toInt()
+        var selectedDay = parts[2].toInt()
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 12)
         }
+
+        val title = TextView(this).apply {
+            text = "انتخاب تاریخ شمسی"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(blue)
+            setPadding(8, 8, 8, 18)
+        }
+
+        layout.addView(title)
+
+        val yearPicker = NumberPicker(this).apply {
+            minValue = 1300
+            maxValue = 1500
+            value = selectedYear
+            wrapSelectorWheel = false
+        }
+
+        val monthPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = 12
+            value = selectedMonth
+            displayedValues = monthNames
+            wrapSelectorWheel = false
+        }
+
+        val dayPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = jalaliMonthLength(selectedYear, selectedMonth)
+            value = selectedDay.coerceAtMost(maxValue)
+            wrapSelectorWheel = false
+        }
+
+        fun updateDays() {
+            val maxDay = jalaliMonthLength(
+                yearPicker.value,
+                monthPicker.value
+            )
+            dayPicker.maxValue = maxDay
+            if (dayPicker.value > maxDay) {
+                dayPicker.value = maxDay
+            }
+        }
+
+        yearPicker.setOnValueChangedListener { _, _, _ ->
+            updateDays()
+        }
+
+        monthPicker.setOnValueChangedListener { _, _, _ ->
+            updateDays()
+        }
+
+        val yearLabel = TextView(this).apply {
+            text = "سال"
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }
+
+        val monthLabel = TextView(this).apply {
+            text = "ماه"
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }
+
+        val dayLabel = TextView(this).apply {
+            text = "روز"
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }
+
+        val pickers = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        fun addPicker(
+            label: TextView,
+            picker: NumberPicker
+        ) {
+            val column = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            column.addView(label)
+            column.addView(picker)
+            pickers.addView(
+                column,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+        addPicker(yearLabel, yearPicker)
+        addPicker(monthLabel, monthPicker)
+        addPicker(dayLabel, dayPicker)
+
+        layout.addView(pickers)
+
+        AlertDialog.Builder(this)
+            .setView(layout)
+            .setPositiveButton("ثبت تاریخ") { _, _ ->
+                val result = "%04d/%02d/%02d".format(
+                    Locale.US,
+                    yearPicker.value,
+                    monthPicker.value,
+                    dayPicker.value
+                )
+                target.setText(result)
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun jalaliMonthLength(year: Int, month: Int): Int {
+        return when (month) {
+            in 1..6 -> 31
+            in 7..11 -> 30
+            12 -> if (isJalaliLeap(year)) 30 else 29
+            else -> 30
+        }
+    }
+
+    private fun isJalaliLeap(year: Int): Boolean {
+        val breaks = intArrayOf(
+            -61, 9, 38, 199, 426, 686, 756,
+            818, 1111, 1181, 1210, 1635, 2060,
+            2097, 2192, 2262, 2324, 2394, 2456,
+            3178
+        )
+
+        if (year < breaks.first() || year >= breaks.last()) {
+            return false
+        }
+
+        var jp = breaks[0]
+        var jump = 0
+
+        for (i in 1 until breaks.size) {
+            val jm = breaks[i]
+            jump = jm - jp
+            if (year < jm) break
+            jp = jm
+        }
+
+        var n = year - jp
+        if (jump - n < 6) n = n - jump + ((jump + 4) / 33) * 33
+
+        var leap = ((n + 1) % 33 - 1) % 4
+        if (leap == -1) leap = 4
+
+        return leap == 0
+    }
+
+    private fun showDashboard() {
+        setup("سامانه هوشمند مدیریت امور معلم")
+
+        val content = content()
 
         val imageId = resources.getIdentifier(
             "school_photo",
@@ -254,314 +359,161 @@ class MainActivity : Activity() {
             val image = ImageView(this).apply {
                 setImageResource(imageId)
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                alpha = 0.75f
             }
-
-            frame.addView(
+            content.addView(
                 image,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    dp(210)
-                )
+                LinearLayout.LayoutParams(-1, 190)
             )
         }
 
-        val overlay = View(this).apply {
-            setBackgroundColor(Color.argb(75, 0, 20, 50))
-        }
+        addText("سامانه مدیریت مدارس بندر گناوه", 20f)
+        addText("مبدأ طراحی: هنرستان آیت‌الله طالقانی بندر گناوه")
+        addText("پنل اختصاصی معلم")
+        addText("سال تحصیلی فعال: $activeYear", 18f)
 
-        frame.addView(
-            overlay,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                dp(210)
-            )
-        )
+        addButton("مدیریت سال تحصیلی") { yearPage() }
+        addButton("مشخصات معلم") { teacherPage() }
+        addButton("کلاس‌ها و دانش‌آموزان") { studentPage() }
+        addButton("ورود گروهی دانش‌آموزان از فایل اکسل") { importPage() }
+        addButton("حضور و غیاب روزانه") { attendancePage() }
+        addButton("سوابق حضور و غیاب") { attendanceHistoryPage() }
+        addButton("دفتر نمرات") { gradePage() }
+        addButton("فعالیت‌های کلاسی") { activityPage() }
+        addButton("ارسال اطلاعات به مدیریت") { sendPage() }
 
-        val title = TextView(this).apply {
-            text = "سامانه هوشمند مدیریت مدارس"
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setShadowLayer(5f, 2f, 2f, Color.BLACK)
-        }
-
-        val subtitle = TextView(this).apply {
-            text = "ویژه مدارس شهرستان گناوه"
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setShadowLayer(4f, 2f, 2f, Color.BLACK)
-        }
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(18), dp(10), dp(18))
-            addView(title)
-            addView(subtitle)
-        }
-
-        frame.addView(
-            content,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                dp(210)
-            )
-        )
-
-        root.addView(
-            frame,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(210)
-            ).apply {
-                bottomMargin = dp(14)
-            }
-        )
+        addText("طراح و توسعه‌دهنده", 14f)
+        addText("مهندس علی پورمحمد", 20f)
     }
 
-    private fun showDashboard() {
-        setup("مدیریت هوشمند امور آموزشی")
-        addSchoolPhotoHeader()
+    private fun yearPage() {
+        setup("مدیریت سال تحصیلی")
 
-        val schoolCard = TextView(this).apply {
-            text = "${schoolName()}\nسال تحصیلی ${currentYear()}"
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = gradient(navy, blue)
-            setPadding(dp(10), dp(16), dp(10), dp(16))
-        }
-
-        root.addView(
-            schoolCard,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(18)
-            }
-        )
-
-        addText("داشبورد آموزشی", 20f, navy, true)
-
-        addButton(
-            "🏫  انتخاب مدرسه و سال تحصیلی",
-            Color.rgb(35, 115, 190), navy
-        ) {
-            schoolSettingsPage()
-        }
-
-        addButton(
-            "👨‍🏫  مشخصات معلم",
-            Color.rgb(45, 130, 210), navy
-        ) {
-            teacherPage()
-        }
-
-        addButton(
-            "👨‍🎓  کلاس‌ها و دانش‌آموزان",
-            Color.rgb(100, 80, 210), Color.rgb(65, 50, 160)
-        ) {
-            studentPage()
-        }
-
-        addButton(
-            "📥  ورود گروهی دانش‌آموزان از فایل اکسل",
-            Color.rgb(0, 160, 140), Color.rgb(0, 110, 105)
-        ) {
-            importPage()
-        }
-
-        addButton(
-            "📅  حضور و غیاب روزانه",
-            Color.rgb(20, 170, 125), Color.rgb(0, 115, 95)
-        ) {
-            attendancePage()
-        }
-
-        addButton(
-            "📋  مشاهده سوابق حضور و غیاب",
-            Color.rgb(35, 145, 190), Color.rgb(15, 90, 150)
-        ) {
-            attendanceHistoryPage()
-        }
-
-        addButton(
-            "📝  دفتر نمرات و ارزشیابی",
-            Color.rgb(240, 150, 25), Color.rgb(190, 90, 0)
-        ) {
-            gradePage()
-        }
-
-        addButton(
-            "📚  ثبت و مشاهده فعالیت‌های کلاسی",
-            Color.rgb(220, 65, 115), Color.rgb(165, 35, 90)
-        ) {
-            activityPage()
-        }
-
-        addButton(
-            "📨  ارسال اطلاعات به مدیریت",
-            Color.rgb(40, 100, 210), navy
-        ) {
-            sendPage()
-        }
-
-        addFooter()
-    }
-
-    private fun schoolSettingsPage() {
-        setup("مدیریت مدرسه و سال تحصیلی")
-
-        addText("نام مدرسه فعلی", 16f, navy, true)
-        val school = addInput("نام مدرسه")
-        school.setText(schoolName())
-
-        addButton("ذخیره نام مدرسه") {
-            val value = school.text.toString().trim()
-            if (value.isNotEmpty()) {
-                prefs.edit().putString("school_name", value).apply()
-                toast("نام مدرسه ذخیره شد")
-                showDashboard()
-            }
-        }
-
-        addText("انتخاب سال تحصیلی", 16f, navy, true)
-
-        val years = db.getYears().toMutableList()
-        if (!years.contains(currentYear())) years.add(currentYear())
+        addText("سال تحصیلی فعال: $activeYear")
 
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
-            years
+            db.getYears()
         )
-        spinner.setSelection(years.indexOf(currentYear()).coerceAtLeast(0))
-        root.addView(spinner)
+        content().addView(spinner)
 
-        addButton("تغییر سال تحصیلی") {
-            val selected = spinner.selectedItem.toString()
-            prefs.edit().putString("school_year", selected).apply()
-            toast("سال تحصیلی تغییر کرد")
+        addButton("فعال‌کردن سال انتخاب‌شده") {
+            activeYear = spinner.selectedItem.toString()
+            getSharedPreferences("teacher", MODE_PRIVATE)
+                .edit().putString("active_year", activeYear).apply()
             showDashboard()
         }
 
-        val newYear = addInput("مثلاً 1407-1406")
+        val start = field("سال شروع، مثال 1406", "1406")
+        val end = field("سال پایان، مثال 1405", "1405")
 
-        addButton("افزودن سال تحصیلی جدید") {
-            val value = newYear.text.toString().trim()
-            if (value.isNotEmpty()) {
-                db.addYear(value)
-                toast("سال تحصیلی اضافه شد")
-                schoolSettingsPage()
+        addButton("ایجاد سال تحصیلی جدید") {
+            val a = start.text.toString().trim()
+            val b = end.text.toString().trim()
+
+            if (a.toIntOrNull() == null ||
+                b.toIntOrNull() == null ||
+                a.toInt() != b.toInt() + 1
+            ) {
+                toast("سال را به شکل 1406 و 1405 وارد کنید")
+            } else {
+                val year = "$a-$b"
+                db.addYear(year)
+                activeYear = year
+                getSharedPreferences("teacher", MODE_PRIVATE)
+                    .edit().putString("active_year", year).apply()
+                showDashboard()
             }
         }
 
-        addButton("بازگشت") { showDashboard() }
+        back()
     }
 
     private fun teacherPage() {
         setup("مشخصات معلم")
 
-        val name = addInput("نام و نام خانوادگی معلم")
-        val subject = addInput("نام درس یا رشته")
-        val phone = addInput("شماره تماس")
+        val prefs = getSharedPreferences("teacher", MODE_PRIVATE)
 
-        val p = getSharedPreferences("teacher", MODE_PRIVATE)
-        name.setText(p.getString("name", ""))
-        subject.setText(p.getString("subject", ""))
-        phone.setText(p.getString("phone", ""))
+        val name = field(
+            "نام و نام خانوادگی معلم",
+            prefs.getString("name", "") ?: ""
+        )
+
+        val subject = field(
+            "نام درس یا رشته",
+            prefs.getString("subject", "") ?: ""
+        )
 
         addButton("ذخیره مشخصات") {
-            p.edit()
+            prefs.edit()
                 .putString("name", name.text.toString())
                 .putString("subject", subject.text.toString())
-                .putString("phone", phone.text.toString())
                 .apply()
             toast("مشخصات ذخیره شد")
         }
 
-        addButton("بازگشت") { showDashboard() }
+        back()
     }
 
     private fun studentPage() {
-        setup("مدیریت کلاس‌ها و دانش‌آموزان")
+        setup("کلاس‌ها و دانش‌آموزان")
 
-        val className = addInput("نام کلاس")
-        val studentName = addInput("نام و نام خانوادگی دانش‌آموز")
-        val code = addInput("کد دانش‌آموزی")
+        addText("سال تحصیلی: $activeYear")
+
+        val cls = field("نام کلاس")
+        val name = field("نام و نام خانوادگی دانش‌آموز")
+        val code = field("کد دانش‌آموزی")
 
         addButton("ثبت دانش‌آموز") {
-            val n = studentName.text.toString().trim()
-            val c = className.text.toString().trim()
-            val cd = code.text.toString().trim()
-
-            if (n.isEmpty() || c.isEmpty()) {
+            if (name.text.isBlank() || cls.text.isBlank()) {
                 toast("نام دانش‌آموز و کلاس را وارد کنید")
-            } else if (db.addStudent(n, cd, c, currentYear())) {
+            } else if (
+                db.addStudent(
+                    name.text.toString().trim(),
+                    code.text.toString().trim(),
+                    cls.text.toString().trim(),
+                    activeYear
+                )
+            ) {
                 toast("دانش‌آموز ثبت شد")
-                studentName.text.clear()
+                name.text.clear()
                 code.text.clear()
             } else {
-                toast("این کد دانش‌آموزی قبلاً ثبت شده است")
+                toast("این کد دانش‌آموزی تکراری است")
             }
         }
 
         addButton("مشاهده فهرست دانش‌آموزان") {
-            showStudentList()
+            setup("فهرست دانش‌آموزان $activeYear")
+            val students = db.getStudents(activeYear)
+
+            if (students.isEmpty()) addText("دانش‌آموزی ثبت نشده است")
+            students.forEach { addText(it) }
+
+            back { studentPage() }
         }
 
-        addButton("ورود گروهی از فایل اکسل") {
-            importPage()
-        }
-
-        addButton("بازگشت") { showDashboard() }
-    }
-
-    private fun showStudentList() {
-        setup("فهرست دانش‌آموزان")
-
-        val students = db.getStudents(currentYear())
-
-        if (students.isEmpty()) {
-            addText("هنوز دانش‌آموزی ثبت نشده است", 17f)
-        } else {
-            students.forEachIndexed { index, student ->
-                addText("${index + 1}. $student", 15f)
-            }
-        }
-
-        addButton("بازگشت") { studentPage() }
+        back()
     }
 
     private fun importPage() {
         setup("ورود گروهی دانش‌آموزان")
 
-        addText(
-            "فایل فهرست دانش‌آموزان را با قالب CSV ذخیره‌شده از اکسل انتخاب کنید.",
-            15f
-        )
+        addText("ستون‌های فایل اکسل:")
+        addText("نام و نام خانوادگی، کد دانش‌آموزی، نام کلاس")
+        addText("فایل را از اکسل با قالب CSV ذخیره کنید.")
+        addText("ردیف اول فایل باید عنوان ستون‌ها باشد.")
 
-        addText(
-            "ترتیب ستون‌ها: نام دانش‌آموز، کد دانش‌آموزی، نام کلاس",
-            14f,
-            navy
-        )
-
-        addButton("انتخاب فایل اکسل ذخیره‌شده به صورت CSV") {
+        addButton("انتخاب فایل CSV") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
             }
-            startActivityForResult(intent, 100)
+            startActivityForResult(intent, requestCsv)
         }
 
-        addButton("بازگشت") { showDashboard() }
+        back()
     }
 
     override fun onActivityResult(
@@ -571,7 +523,7 @@ class MainActivity : Activity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == 100 && resultCode == RESULT_OK) {
+        if (requestCode == requestCsv && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             importCsv(uri)
         }
@@ -579,159 +531,230 @@ class MainActivity : Activity() {
 
     private fun importCsv(uri: Uri) {
         try {
-            val input = contentResolver.openInputStream(uri) ?: return
+            val input = contentResolver.openInputStream(uri)
+                ?: throw Exception("فایل باز نشد")
+
             val reader = BufferedReader(
                 InputStreamReader(input, Charsets.UTF_8)
             )
 
-            var count = 0
-            var line = reader.readLine()
+            var lineNo = 0
+            var inserted = 0
+            var duplicates = 0
 
-            while (line != null) {
-                val parts = line.split(",", ";").map {
-                    it.trim().trim('"')
-                }
+            reader.useLines { lines ->
+                lines.forEach { line ->
+                    lineNo++
 
-                if (parts.size >= 3) {
-                    val name = parts[0].removePrefix("\uFEFF")
-                    val code = parts[1]
-                    val cls = parts[2]
+                    if (lineNo == 1 &&
+                        (line.contains("نام") || line.contains("کد"))
+                    ) return@forEach
 
-                    if (
-                        name.isNotEmpty() &&
-                        !name.contains("نام دانش‌آموز") &&
-                        db.addStudent(name, code, cls, currentYear())
+                    val parts = parseCsvLine(line)
+
+                    if (parts.size >= 3 &&
+                        parts[0].isNotBlank() &&
+                        parts[2].isNotBlank()
                     ) {
-                        count++
+                        if (db.addStudent(
+                                parts[0].trim(),
+                                parts[1].trim(),
+                                parts[2].trim(),
+                                activeYear
+                            )
+                        ) {
+                            inserted++
+                        } else {
+                            duplicates++
+                        }
                     }
                 }
-                line = reader.readLine()
             }
 
-            reader.close()
-            toast("$count دانش‌آموز وارد شد")
-            showDashboard()
+            toast("ثبت شد: $inserted نفر | تکراری یا نامعتبر: $duplicates نفر")
 
         } catch (e: Exception) {
-            toast("خطا در خواندن فایل: ${e.message}")
+            toast("خواندن فایل ناموفق بود: ${e.message}")
         }
     }
 
+    private fun parseCsvLine(line: String): List<String> {
+        val out = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+
+        while (i < line.length) {
+            val c = line[i]
+
+            if (c == '"') {
+                if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+                    cell.append('"')
+                    i++
+                } else {
+                    quoted = !quoted
+                }
+            } else if ((c == ',' || c == ';') && !quoted) {
+                out.add(cell.toString())
+                cell.setLength(0)
+            } else {
+                cell.append(c)
+            }
+            i++
+        }
+
+        out.add(cell.toString())
+        return out
+    }
+
     private fun attendancePage() {
-        setup("ثبت حضور و غیاب روزانه")
+        setup("حضور و غیاب روزانه")
 
-        val date = addInput("تاریخ شمسی مانند 1405/09/13")
-        date.setText(todayJalali())
+        addText("سال تحصیلی: $activeYear")
 
-        val students = db.getStudentPairs(currentYear())
+        val date = dateField(
+            "تاریخ شمسی مانند 1405/09/13",
+            todayJalali()
+        )
 
-        if (students.isEmpty()) {
-            addText("ابتدا دانش‌آموزان را ثبت کنید")
+        val classes = db.getClasses(activeYear)
+
+        if (classes.isEmpty()) {
+            addText("ابتدا دانش‌آموزان این سال را ثبت کنید")
         } else {
-            val rows = mutableListOf<Pair<Int, Spinner>>()
+            val cls = Spinner(this)
+            cls.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                classes
+            )
+            content().addView(cls)
 
-            students.forEach { student ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = rounded(Color.WHITE, 12)
-                    setPadding(dp(8), dp(5), dp(8), dp(5))
+            val rows = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            content().addView(rows)
+
+            fun loadRows() {
+                rows.removeAllViews()
+
+                db.getStudentsByClass(
+                    activeYear,
+                    cls.selectedItem.toString()
+                ).forEach { student ->
+
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+
+                    val label = TextView(this).apply {
+                        text = student.first
+                        textSize = 15f
+                        setTextColor(Color.BLACK)
+                    }
+
+                    row.addView(
+                        label,
+                        LinearLayout.LayoutParams(0, -2, 1f)
+                    )
+
+                    val status = Spinner(this)
+                    status.adapter = ArrayAdapter(
+                        this,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        arrayOf("حاضر", "غایب", "تأخیر", "موجه")
+                    )
+
+                    row.addView(status)
+                    row.tag = Pair(student.second, status)
+                    rows.addView(row)
                 }
-
-                val name = TextView(this).apply {
-                    text = student.second
-                    textSize = 14f
-                    setTextColor(dark)
-                }
-
-                row.addView(
-                    name,
-                    LinearLayout.LayoutParams(0, dp(55), 1f)
-                )
-
-                val status = Spinner(this)
-                status.adapter = ArrayAdapter(
-                    this,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    arrayOf("حاضر", "غایب", "تأخیر", "موجه")
-                )
-
-                row.addView(status)
-                root.addView(row)
-                rows.add(Pair(student.first, status))
             }
 
-            addButton("ذخیره حضور و غیاب") {
-                val d = date.text.toString().trim()
-                if (d.isEmpty()) {
-                    toast("تاریخ را وارد کنید")
-                    return@addButton
+            cls.onItemSelectedListener =
+                object : AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: AdapterView<*>?) {}
+                    override fun onItemSelected(
+                        parent: AdapterView<*>?,
+                        view: View?,
+                        position: Int,
+                        id: Long
+                    ) {
+                        loadRows()
+                    }
                 }
 
-                rows.forEach {
-                    db.saveAttendance(
-                        it.first,
-                        d,
-                        it.second.selectedItem.toString(),
-                        currentYear()
-                    )
-                }
+            loadRows()
 
-                toast("حضور و غیاب ذخیره شد")
+            addButton("ذخیره حضور و غیاب این تاریخ") {
+                val d = normalizeDate(date.text.toString())
+
+                if (d == null) {
+                    toast("تاریخ شمسی معتبر وارد کنید")
+                } else {
+                    for (i in 0 until rows.childCount) {
+                        val row = rows.getChildAt(i)
+                        val pair = row.tag as? Pair<*, *> ?: continue
+                        val status = pair.second as Spinner
+
+                        db.saveAttendance(
+                            pair.first.toString(),
+                            d,
+                            status.selectedItem.toString(),
+                            activeYear
+                        )
+                    }
+
+                    toast("حضور و غیاب ذخیره شد")
+                }
             }
         }
 
-        addButton("بازگشت") { showDashboard() }
+        back()
     }
 
     private fun attendanceHistoryPage() {
         setup("سوابق حضور و غیاب")
 
-        val date = addInput("تاریخ شمسی برای جستجو (اختیاری)")
+        val date = dateField("تاریخ شمسی؛ خالی = همه تاریخ‌ها")
 
         addButton("نمایش سوابق") {
-            val result = db.getAttendance(
-                currentYear(),
-                date.text.toString().trim()
-            )
-            showAttendanceResults(result)
+            val value = date.text.toString().trim()
+            val normalized = if (value.isBlank()) null else normalizeDate(value)
+
+            if (value.isNotBlank() && normalized == null) {
+                toast("تاریخ واردشده معتبر نیست")
+                return@addButton
+            }
+
+            setup("نتایج حضور و غیاب")
+
+            val results = db.getAttendance(activeYear, normalized)
+            if (results.isEmpty()) addText("سابقه‌ای پیدا نشد")
+            results.forEach { addText(it) }
+
+            back { attendanceHistoryPage() }
         }
 
-        addButton("نمایش همه سوابق") {
-            val result = db.getAttendance(currentYear(), "")
-            showAttendanceResults(result)
-        }
-
-        addButton("بازگشت") { showDashboard() }
-    }
-
-    private fun showAttendanceResults(result: List<String>) {
-        setup("نتایج سوابق حضور و غیاب")
-
-        if (result.isEmpty()) {
-            addText("سابقه‌ای پیدا نشد")
-        } else {
-            result.forEach { addText(it, 14f) }
-        }
-
-        addButton("بازگشت") { attendanceHistoryPage() }
+        back()
     }
 
     private fun gradePage() {
-        setup("دفتر نمرات و ارزشیابی")
+        setup("دفتر نمرات")
 
-        val students = db.getStudentPairs(currentYear())
+        val students = db.getStudentPairs(activeYear)
 
         if (students.isEmpty()) {
             addText("ابتدا دانش‌آموز ثبت کنید")
         } else {
-            val studentSpinner = Spinner(this)
-            studentSpinner.adapter = ArrayAdapter(
+            val student = Spinner(this)
+            student.adapter = ArrayAdapter(
                 this,
                 android.R.layout.simple_spinner_dropdown_item,
-                students.map { it.second }
+                students.map { it.first }
             )
-            root.addView(studentSpinner)
+            content().addView(student)
 
             val types = arrayOf(
                 "مستمر",
@@ -742,98 +765,71 @@ class MainActivity : Activity() {
                 "نوبت دوم"
             )
 
-            val typeSpinner = Spinner(this)
-            typeSpinner.adapter = ArrayAdapter(
+            val type = Spinner(this)
+            type.adapter = ArrayAdapter(
                 this,
                 android.R.layout.simple_spinner_dropdown_item,
                 types
             )
-            root.addView(typeSpinner)
+            content().addView(type)
 
-            val score = addInput(
-                "نمره از 0 تا 20",
-                InputType.TYPE_CLASS_NUMBER or
-                    InputType.TYPE_NUMBER_FLAG_DECIMAL
-            )
+            val score = field("نمره از ۰ تا ۲۰")
 
-            addButton("ثبت نمره") {
+            addButton("ذخیره نمره") {
                 val value = score.text.toString().toFloatOrNull()
 
                 if (value == null || value < 0 || value > 20) {
                     toast("نمره معتبر وارد کنید")
                 } else {
-                    val studentId =
-                        students[studentSpinner.selectedItemPosition].first
-
                     db.saveGrade(
-                        studentId,
-                        typeSpinner.selectedItem.toString(),
+                        students[student.selectedItemPosition].second,
+                        type.selectedItem.toString(),
                         value,
-                        currentYear()
+                        activeYear
                     )
-                    toast("نمره ثبت شد")
+                    toast("نمره ذخیره شد")
                     score.text.clear()
                 }
             }
 
-            addButton("مشاهده نمرات ثبت‌شده") {
-                showGrades()
+            addButton("مشاهده نمرات") {
+                setup("نمرات $activeYear")
+                val grades = db.getGrades(activeYear)
+                if (grades.isEmpty()) addText("نمره‌ای ثبت نشده است")
+                grades.forEach { addText(it) }
+                back { gradePage() }
             }
         }
 
-        addButton("بازگشت") { showDashboard() }
-    }
-
-    private fun showGrades() {
-        setup("فهرست نمرات")
-
-        val grades = db.getGrades(currentYear())
-
-        if (grades.isEmpty()) {
-            addText("نمره‌ای ثبت نشده است")
-        } else {
-            grades.forEach { addText(it, 14f) }
-        }
-
-        addButton("بازگشت") { gradePage() }
+        back()
     }
 
     private fun activityPage() {
         setup("فعالیت‌های کلاسی")
 
-        val title = addInput("عنوان فعالیت یا تکلیف")
-        val date = addInput("تاریخ شمسی")
-        date.setText(todayJalali())
+        val title = field("عنوان فعالیت یا تکلیف")
+        val description = field("توضیحات فعالیت")
 
-        val description = EditText(this).apply {
-            hint = "توضیحات فعالیت"
-            textSize = 15f
-            gravity = Gravity.RIGHT or Gravity.TOP
-            minLines = 3
-            background = rounded(Color.WHITE, 14)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-
-        root.addView(
-            description,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(110)
-            ).apply {
-                bottomMargin = dp(12)
-            }
+        val date = dateField(
+            "تاریخ شمسی",
+            todayJalali()
         )
 
         addButton("ثبت فعالیت") {
-            if (title.text.toString().trim().isEmpty()) {
+            val d = normalizeDate(date.text.toString())
+
+            if (title.text.isBlank()) {
                 toast("عنوان فعالیت را وارد کنید")
+            } else if (d == null) {
+                toast("تاریخ شمسی را درست وارد کنید")
             } else {
                 db.saveActivity(
                     title.text.toString(),
                     description.text.toString(),
-                    date.text.toString(),
-                    currentYear()
+                    d,
+                    activeYear
                 )
+
                 toast("فعالیت ثبت شد")
                 title.text.clear()
                 description.text.clear()
@@ -841,170 +837,176 @@ class MainActivity : Activity() {
         }
 
         addButton("مشاهده فعالیت‌های ثبت‌شده") {
-            showActivities()
-        }
+            setup("فعالیت‌های $activeYear")
 
-        addButton("بازگشت") { showDashboard() }
-    }
+            val activities = db.getActivities(activeYear)
 
-    private fun showActivities() {
-        setup("فعالیت‌های ثبت‌شده")
-
-        val items = db.getActivities(currentYear())
-
-        if (items.isEmpty()) {
-            addText("فعالیتی ثبت نشده است")
-        } else {
-            items.forEachIndexed { index, item ->
-                addText("${index + 1}. $item", 14f)
+            if (activities.isEmpty()) {
+                addText("فعالیتی ثبت نشده است")
             }
+
+            activities.forEach { addText(it) }
+            back { activityPage() }
         }
 
-        addButton("بازگشت") { activityPage() }
+        back()
     }
 
     private fun sendPage() {
-        setup("ارتباط با مدیریت")
+        setup("ارسال اطلاعات به مدیریت")
 
-        addText(
-            "اطلاعات فعلاً در حافظه گوشی ذخیره می‌شوند.",
-            16f
-        )
+        addText("اطلاعات فعلاً در حافظه گوشی ذخیره می‌شوند.")
+        addText("برای ارسال زنده اطلاعات به مدیریت، سرور و نسخه مدیریت باید جداگانه راه‌اندازی شوند.")
 
-        addText(
-            "برای دریافت و ارسال زنده اطلاعات، باید نسخه مدیریت و سرور مشترک طراحی و متصل شوند.",
-            14f
-        )
-
-        addButton("بازگشت") { showDashboard() }
+        back()
     }
 
     private fun todayJalali(): String {
-        val date = SimpleDateFormat(
-            "yyyy/MM/dd",
-            Locale.US
-        ).format(Date())
+        val c = Calendar.getInstance()
+        val j = gregorianToJalali(
+            c.get(Calendar.YEAR),
+            c.get(Calendar.MONTH) + 1,
+            c.get(Calendar.DAY_OF_MONTH)
+        )
 
-        return gregorianToJalali(date)
+        return "%04d/%02d/%02d".format(
+            Locale.US,
+            j[0],
+            j[1],
+            j[2]
+        )
     }
 
-    private fun gregorianToJalali(input: String): String {
-        return try {
-            val p = input.split("/")
-            val gy = p[0].toInt()
-            val gm = p[1].toInt()
-            val gd = p[2].toInt()
+    private fun normalizeDate(value: String): String? {
+        val p = value.trim()
+            .replace('-', '/')
+            .replace('٫', '/')
+            .split('/')
 
-            val gDays = intArrayOf(
-                0, 31, 59, 90, 120, 151,
-                181, 212, 243, 273, 304, 334
-            )
+        if (p.size != 3) return null
 
-            val gy2 = if (gm > 2) gy + 1 else gy
+        val y = p[0].toIntOrNull() ?: return null
+        val m = p[1].toIntOrNull() ?: return null
+        val d = p[2].toIntOrNull() ?: return null
 
-            var days =
-                355666 +
-                365 * gy +
-                (gy2 + 3) / 4 -
-                (gy2 + 99) / 100 +
-                (gy2 + 399) / 400 +
-                gd +
-                gDays[gm - 1]
+        if (y !in 1300..1500 || m !in 1..12) return null
+        if (d !in 1..jalaliMonthLength(y, m)) return null
 
-            var jy = -1595 + 33 * (days / 12053)
-            days %= 12053
+        return "%04d/%02d/%02d".format(Locale.US, y, m, d)
+    }
 
-            jy += 4 * (days / 1461)
-            days %= 1461
+    private fun gregorianToJalali(
+        gy0: Int,
+        gm: Int,
+        gd: Int
+    ): IntArray {
+        val gdm = intArrayOf(
+            0, 31,
+            if (isGregorianLeap(gy0)) 29 else 28,
+            31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+        )
 
-            if (days > 365) {
-                jy += (days - 1) / 365
-                days = (days - 1) % 365
-            }
+        val gy = gy0 - 1600
+        val gm0 = gm - 1
+        val gd0 = gd - 1
 
-            val jm: Int
-            val jd: Int
+        var gDayNo = 365 * gy +
+            (gy + 3) / 4 -
+            (gy + 99) / 100 +
+            (gy + 399) / 400
 
-            if (days < 186) {
-                jm = 1 + days / 31
-                jd = 1 + days % 31
-            } else {
-                jm = 7 + (days - 186) / 30
-                jd = 1 + (days - 186) % 30
-            }
-
-            "%04d/%02d/%02d".format(jy, jm, jd)
-
-        } catch (e: Exception) {
-            input
+        for (i in 0 until gm0) {
+            gDayNo += gdm[i]
         }
+
+        gDayNo += gd0
+
+        var jDayNo = gDayNo - 79
+        val jNp = jDayNo / 12053
+        jDayNo %= 12053
+
+        var jy = 979 + 33 * jNp + 4 * (jDayNo / 1461)
+        jDayNo %= 1461
+
+        if (jDayNo >= 366) {
+            jy += (jDayNo - 1) / 365
+            jDayNo = (jDayNo - 1) % 365
+        }
+
+        val jm: Int
+        val jd: Int
+
+        if (jDayNo < 186) {
+            jm = 1 + jDayNo / 31
+            jd = 1 + jDayNo % 31
+        } else {
+            jm = 7 + (jDayNo - 186) / 30
+            jd = 1 + (jDayNo - 186) % 30
+        }
+
+        return intArrayOf(jy, jm, jd)
     }
 
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun isGregorianLeap(year: Int): Boolean {
+        return year % 4 == 0 &&
+            (year % 100 != 0 || year % 400 == 0)
     }
 
-    @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
         showDashboard()
     }
 }
 
+// پایگاه داده؛ نام و ساختار جدول‌ها برای سازگاری با اطلاعات قبلی حفظ شده است.
 class SchoolDatabase(context: Context) :
-    SQLiteOpenHelper(context, "teacher_school.db", null, 3) {
+    SQLiteOpenHelper(context, "teacher_school.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
-
-        db.execSQL("""
-            CREATE TABLE students (
+        db.execSQL(
+            """CREATE TABLE students (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 code TEXT,
                 class_name TEXT NOT NULL,
-                school_year TEXT DEFAULT '1406-1405'
-            )
-        """.trimIndent())
+                school_year TEXT NOT NULL,
+                UNIQUE(code, school_year)
+            )"""
+        )
 
-        db.execSQL("""
-            CREATE TABLE attendance (
+        db.execSQL(
+            """CREATE TABLE attendance (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER,
                 student_name TEXT,
                 date TEXT,
                 status TEXT,
-                school_year TEXT DEFAULT '1406-1405'
-            )
-        """.trimIndent())
+                school_year TEXT
+            )"""
+        )
 
-        db.execSQL("""
-            CREATE TABLE grades (
+        db.execSQL(
+            """CREATE TABLE grades (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER,
                 student_name TEXT,
                 grade_type TEXT,
                 score REAL,
-                school_year TEXT DEFAULT '1406-1405'
-            )
-        """.trimIndent())
+                school_year TEXT
+            )"""
+        )
 
-        db.execSQL("""
-            CREATE TABLE activities (
+        db.execSQL(
+            """CREATE TABLE activities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT,
                 description TEXT,
                 date TEXT,
-                school_year TEXT DEFAULT '1406-1405'
-            )
-        """.trimIndent())
-
-        db.execSQL("""
-            CREATE TABLE school_years (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                year TEXT UNIQUE
-            )
-        """.trimIndent())
-
-        db.execSQL(
-            "INSERT INTO school_years(year) VALUES('1406-1405')"
+                school_year TEXT
+            )"""
         )
+
+        db.execSQL("CREATE TABLE school_years (year TEXT PRIMARY KEY)")
+        db.execSQL("INSERT INTO school_years(year) VALUES('1406-1405')")
     }
 
     override fun onUpgrade(
@@ -1012,20 +1014,63 @@ class SchoolDatabase(context: Context) :
         oldVersion: Int,
         newVersion: Int
     ) {
-        // برای جلوگیری از پاک شدن اطلاعات قبلی،
-        // در این نسخه جدول‌ها حذف نمی‌شوند.
+        // برای جلوگیری از حذف اطلاعات قبلی، جدول‌ها حذف نمی‌شوند.
+        if (oldVersion < 2) {
+            db.execSQL(
+                "ALTER TABLE students ADD COLUMN school_year TEXT NOT NULL DEFAULT '1405-1406'"
+            )
+            db.execSQL(
+                "ALTER TABLE attendance ADD COLUMN school_year TEXT NOT NULL DEFAULT '1405-1406'"
+            )
+            db.execSQL(
+                "ALTER TABLE grades ADD COLUMN school_year TEXT NOT NULL DEFAULT '1405-1406'"
+            )
+            db.execSQL(
+                "ALTER TABLE activities ADD COLUMN date TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE activities ADD COLUMN school_year TEXT NOT NULL DEFAULT '1405-1406'"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS school_years (year TEXT PRIMARY KEY)"
+            )
+            db.execSQL(
+                "INSERT OR IGNORE INTO school_years(year) VALUES('1405-1406')"
+            )
+        }
+    }
+
+    fun addYear(year: String) {
+        writableDatabase.execSQL(
+            "INSERT OR IGNORE INTO school_years(year) VALUES(?)",
+            arrayOf(year)
+        )
+    }
+
+    fun getYears(): List<String> {
+        val out = mutableListOf<String>()
+
+        readableDatabase.rawQuery(
+            "SELECT year FROM school_years",
+            null
+        ).use {
+            while (it.moveToNext()) out.add(it.getString(0))
+        }
+
+        if (!out.contains("1406-1405")) out.add("1406-1405")
+        return out.sortedDescending()
     }
 
     fun addStudent(
         name: String,
         code: String,
-        className: String,
+        cls: String,
         year: String
     ): Boolean {
-        val values = android.content.ContentValues().apply {
+        val values = ContentValues().apply {
             put("name", name)
-            put("code", code)
-            put("class_name", className)
+            put("code", code.ifBlank { null })
+            put("class_name", cls)
             put("school_year", year)
         }
 
@@ -1034,79 +1079,95 @@ class SchoolDatabase(context: Context) :
                 "students",
                 null,
                 values
-            )
-            true
-        } catch (e: Exception) {
+            ) > 0
+        } catch (_: Exception) {
             false
         }
     }
 
     fun getStudents(year: String): List<String> {
-        val result = mutableListOf<String>()
+        val out = mutableListOf<String>()
 
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT name, code, class_name
-            FROM students
-            WHERE school_year=?
-            ORDER BY name
-            """.trimIndent(),
+        readableDatabase.rawQuery(
+            """SELECT name, code, class_name
+               FROM students
+               WHERE school_year=?
+               ORDER BY class_name,name""",
             arrayOf(year)
-        )
-
-        cursor.use {
+        ).use {
             while (it.moveToNext()) {
-                result.add(
+                out.add(
                     "${it.getString(0)} | ${it.getString(1) ?: "-"} | ${it.getString(2)}"
                 )
             }
         }
 
-        return result
+        return out
     }
 
-    fun getStudentPairs(year: String): List<Pair<Int, String>> {
-        val result = mutableListOf<Pair<Int, String>>()
+    fun getStudentPairs(year: String): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
 
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT id, name
-            FROM students
-            WHERE school_year=?
-            ORDER BY name
-            """.trimIndent(),
+        readableDatabase.rawQuery(
+            "SELECT name,id FROM students WHERE school_year=? ORDER BY name",
             arrayOf(year)
-        )
-
-        cursor.use {
+        ).use {
             while (it.moveToNext()) {
-                result.add(
-                    Pair(it.getInt(0), it.getString(1))
-                )
+                out.add(it.getString(0) to it.getString(1))
             }
         }
 
-        return result
+        return out
+    }
+
+    fun getClasses(year: String): List<String> {
+        val out = mutableListOf<String>()
+
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT class_name FROM students WHERE school_year=? ORDER BY class_name",
+            arrayOf(year)
+        ).use {
+            while (it.moveToNext()) out.add(it.getString(0))
+        }
+
+        return out
+    }
+
+    fun getStudentsByClass(
+        year: String,
+        cls: String
+    ): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+
+        readableDatabase.rawQuery(
+            """SELECT name,id FROM students
+               WHERE school_year=? AND class_name=?
+               ORDER BY name""",
+            arrayOf(year, cls)
+        ).use {
+            while (it.moveToNext()) {
+                out.add(it.getString(0) to it.getString(1))
+            }
+        }
+
+        return out
     }
 
     fun saveAttendance(
-        studentId: Int,
+        studentId: String,
         date: String,
         status: String,
         year: String
     ) {
-        val student = readableDatabase.rawQuery(
+        val name = readableDatabase.rawQuery(
             "SELECT name FROM students WHERE id=?",
-            arrayOf(studentId.toString())
-        )
-
-        var name = ""
-
-        student.use {
-            if (it.moveToFirst()) name = it.getString(0)
+            arrayOf(studentId)
+        ).use {
+            if (it.moveToFirst()) it.getString(0) else ""
         }
 
-        val values = android.content.ContentValues().apply {
+        val values = ContentValues().apply {
+            put("student_id", studentId.toLong())
             put("student_name", name)
             put("date", date)
             put("status", status)
@@ -1116,60 +1177,49 @@ class SchoolDatabase(context: Context) :
         writableDatabase.insert("attendance", null, values)
     }
 
-    fun getAttendance(year: String, date: String): List<String> {
-        val result = mutableListOf<String>()
+    fun getAttendance(year: String, date: String?): List<String> {
+        val out = mutableListOf<String>()
 
-        val cursor = if (date.isEmpty()) {
-            readableDatabase.rawQuery(
-                """
-                SELECT student_name, date, status
-                FROM attendance
-                WHERE school_year=?
-                ORDER BY date DESC
-                """.trimIndent(),
-                arrayOf(year)
-            )
+        val sql = if (date == null) {
+            """SELECT date,student_name,status
+               FROM attendance
+               WHERE school_year=?
+               ORDER BY date DESC,student_name"""
         } else {
-            readableDatabase.rawQuery(
-                """
-                SELECT student_name, date, status
-                FROM attendance
-                WHERE school_year=? AND date LIKE ?
-                ORDER BY date DESC
-                """.trimIndent(),
-                arrayOf(year, "%$date%")
-            )
+            """SELECT date,student_name,status
+               FROM attendance
+               WHERE school_year=? AND date=?
+               ORDER BY student_name"""
         }
 
-        cursor.use {
+        val args = if (date == null) arrayOf(year) else arrayOf(year, date)
+
+        readableDatabase.rawQuery(sql, args).use {
             while (it.moveToNext()) {
-                result.add(
+                out.add(
                     "${it.getString(0)} | ${it.getString(1)} | ${it.getString(2)}"
                 )
             }
         }
 
-        return result
+        return out
     }
 
     fun saveGrade(
-        studentId: Int,
+        studentId: String,
         type: String,
         score: Float,
         year: String
     ) {
-        val cursor = readableDatabase.rawQuery(
+        val name = readableDatabase.rawQuery(
             "SELECT name FROM students WHERE id=?",
-            arrayOf(studentId.toString())
-        )
-
-        var name = ""
-
-        cursor.use {
-            if (it.moveToFirst()) name = it.getString(0)
+            arrayOf(studentId)
+        ).use {
+            if (it.moveToFirst()) it.getString(0) else ""
         }
 
-        val values = android.content.ContentValues().apply {
+        val values = ContentValues().apply {
+            put("student_id", studentId.toLong())
             put("student_name", name)
             put("grade_type", type)
             put("score", score)
@@ -1180,27 +1230,23 @@ class SchoolDatabase(context: Context) :
     }
 
     fun getGrades(year: String): List<String> {
-        val result = mutableListOf<String>()
+        val out = mutableListOf<String>()
 
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT student_name, grade_type, score
-            FROM grades
-            WHERE school_year=?
-            ORDER BY student_name
-            """.trimIndent(),
+        readableDatabase.rawQuery(
+            """SELECT student_name,grade_type,score
+               FROM grades
+               WHERE school_year=?
+               ORDER BY student_name""",
             arrayOf(year)
-        )
-
-        cursor.use {
+        ).use {
             while (it.moveToNext()) {
-                result.add(
-                    "${it.getString(0)} | ${it.getString(1)} | ${it.getFloat(2)}"
+                out.add(
+                    "${it.getString(0)} | ${it.getString(1)} | ${it.getString(2)}"
                 )
             }
         }
 
-        return result
+        return out
     }
 
     fun saveActivity(
@@ -1209,7 +1255,7 @@ class SchoolDatabase(context: Context) :
         date: String,
         year: String
     ) {
-        val values = android.content.ContentValues().apply {
+        val values = ContentValues().apply {
             put("title", title)
             put("description", description)
             put("date", date)
@@ -1220,56 +1266,22 @@ class SchoolDatabase(context: Context) :
     }
 
     fun getActivities(year: String): List<String> {
-        val result = mutableListOf<String>()
+        val out = mutableListOf<String>()
 
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT title, description, date
-            FROM activities
-            WHERE school_year=?
-            ORDER BY id DESC
-            """.trimIndent(),
+        readableDatabase.rawQuery(
+            """SELECT date,title,description
+               FROM activities
+               WHERE school_year=?
+               ORDER BY id DESC""",
             arrayOf(year)
-        )
-
-        cursor.use {
+        ).use {
             while (it.moveToNext()) {
-                result.add(
-                    "${it.getString(0)} | ${it.getString(2)} | ${it.getString(1)}"
+                out.add(
+                    "${it.getString(0)}\n${it.getString(1)}\n${it.getString(2)}"
                 )
             }
         }
 
-        return result
-    }
-
-    fun addYear(year: String) {
-        val values = android.content.ContentValues().apply {
-            put("year", year)
-        }
-
-        writableDatabase.insertWithOnConflict(
-            "school_years",
-            null,
-            values,
-            SQLiteDatabase.CONFLICT_IGNORE
-        )
-    }
-
-    fun getYears(): List<String> {
-        val result = mutableListOf<String>()
-
-        val cursor = readableDatabase.rawQuery(
-            "SELECT year FROM school_years ORDER BY year DESC",
-            null
-        )
-
-        cursor.use {
-            while (it.moveToNext()) {
-                result.add(it.getString(0))
-            }
-        }
-
-        return result
+        return out
     }
 }
