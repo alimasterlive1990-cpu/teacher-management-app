@@ -14,7 +14,7 @@ import android.net.Uri
 import android.view.Gravity
 import android.widget.*
 import android.text.InputType
-import android.graphics.BitmapFactory
+import android.view.View
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -30,7 +30,9 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(25, 100, 190)
     private val light = Color.rgb(239, 245, 253)
     private val dark = Color.rgb(30, 48, 75)
-    private val yearDefault = "1405-1406"
+
+    // سال تحصیلی پیش‌فرض
+    private val yearDefault = "1406-1405"
 
     private val prefs by lazy {
         getSharedPreferences("school_settings", MODE_PRIVATE)
@@ -40,12 +42,28 @@ class MainActivity : Activity() {
         prefs.getString("school_year", yearDefault) ?: yearDefault
 
     private fun schoolName(): String =
-        prefs.getString("school_name", "هنرستان آیت‌الله طالقانی بندر گناوه")
-            ?: "هنرستان آیت‌الله طالقانی بندر گناوه"
+        prefs.getString(
+            "school_name",
+            "هنرستان آیت‌الله طالقانی بندر گناوه"
+        ) ?: "هنرستان آیت‌الله طالقانی بندر گناوه"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         db = SchoolDatabase(this)
+
+        // انتقال سال فعال قدیمی به سال تحصیلی جدید
+        val savedYear = prefs.getString("school_year", null)
+
+        if (savedYear == null || savedYear == "1405-1406") {
+            prefs.edit()
+                .putString("school_year", yearDefault)
+                .apply()
+        }
+
+        // اضافه کردن سال جدید بدون حذف سال‌ها و اطلاعات قبلی
+        db.addYear(yearDefault)
+
         showDashboard()
     }
 
@@ -220,6 +238,7 @@ class MainActivity : Activity() {
         )
     }
 
+    // سربرگ تصویری هنرستان
     private fun addSchoolPhotoHeader() {
         val frame = FrameLayout(this).apply {
             background = gradient(navy, blue)
@@ -235,8 +254,9 @@ class MainActivity : Activity() {
             val image = ImageView(this).apply {
                 setImageResource(imageId)
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                alpha = 0.65f
+                alpha = 0.75f
             }
+
             frame.addView(
                 image,
                 FrameLayout.LayoutParams(
@@ -245,6 +265,18 @@ class MainActivity : Activity() {
                 )
             )
         }
+
+        val overlay = View(this).apply {
+            setBackgroundColor(Color.argb(75, 0, 20, 50))
+        }
+
+        frame.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(210)
+            )
+        )
 
         val title = TextView(this).apply {
             text = "سامانه هوشمند مدیریت مدارس"
@@ -316,48 +348,66 @@ class MainActivity : Activity() {
 
         addText("داشبورد آموزشی", 20f, navy, true)
 
-        addButton("🏫  انتخاب مدرسه و سال تحصیلی",
-            Color.rgb(35, 115, 190), navy) {
+        addButton(
+            "🏫  انتخاب مدرسه و سال تحصیلی",
+            Color.rgb(35, 115, 190), navy
+        ) {
             schoolSettingsPage()
         }
 
-        addButton("👨‍🏫  مشخصات معلم",
-            Color.rgb(45, 130, 210), navy) {
+        addButton(
+            "👨‍🏫  مشخصات معلم",
+            Color.rgb(45, 130, 210), navy
+        ) {
             teacherPage()
         }
 
-        addButton("👨‍🎓  کلاس‌ها و دانش‌آموزان",
-            Color.rgb(100, 80, 210), Color.rgb(65, 50, 160)) {
+        addButton(
+            "👨‍🎓  کلاس‌ها و دانش‌آموزان",
+            Color.rgb(100, 80, 210), Color.rgb(65, 50, 160)
+        ) {
             studentPage()
         }
 
-        addButton("📥  ورود گروهی دانش‌آموزان از فایل اکسل",
-            Color.rgb(0, 160, 140), Color.rgb(0, 110, 105)) {
+        addButton(
+            "📥  ورود گروهی دانش‌آموزان از فایل اکسل",
+            Color.rgb(0, 160, 140), Color.rgb(0, 110, 105)
+        ) {
             importPage()
         }
 
-        addButton("📅  حضور و غیاب روزانه",
-            Color.rgb(20, 170, 125), Color.rgb(0, 115, 95)) {
+        addButton(
+            "📅  حضور و غیاب روزانه",
+            Color.rgb(20, 170, 125), Color.rgb(0, 115, 95)
+        ) {
             attendancePage()
         }
 
-        addButton("📋  مشاهده سوابق حضور و غیاب",
-            Color.rgb(35, 145, 190), Color.rgb(15, 90, 150)) {
+        addButton(
+            "📋  مشاهده سوابق حضور و غیاب",
+            Color.rgb(35, 145, 190), Color.rgb(15, 90, 150)
+        ) {
             attendanceHistoryPage()
         }
 
-        addButton("📝  دفتر نمرات و ارزشیابی",
-            Color.rgb(240, 150, 25), Color.rgb(190, 90, 0)) {
+        addButton(
+            "📝  دفتر نمرات و ارزشیابی",
+            Color.rgb(240, 150, 25), Color.rgb(190, 90, 0)
+        ) {
             gradePage()
         }
 
-        addButton("📚  ثبت و مشاهده فعالیت‌های کلاسی",
-            Color.rgb(220, 65, 115), Color.rgb(165, 35, 90)) {
+        addButton(
+            "📚  ثبت و مشاهده فعالیت‌های کلاسی",
+            Color.rgb(220, 65, 115), Color.rgb(165, 35, 90)
+        ) {
             activityPage()
         }
 
-        addButton("📨  ارسال اطلاعات به مدیریت",
-            Color.rgb(40, 100, 210), navy) {
+        addButton(
+            "📨  ارسال اطلاعات به مدیریت",
+            Color.rgb(40, 100, 210), navy
+        ) {
             sendPage()
         }
 
@@ -376,6 +426,7 @@ class MainActivity : Activity() {
             if (value.isNotEmpty()) {
                 prefs.edit().putString("school_name", value).apply()
                 toast("نام مدرسه ذخیره شد")
+                showDashboard()
             }
         }
 
@@ -400,7 +451,7 @@ class MainActivity : Activity() {
             showDashboard()
         }
 
-        val newYear = addInput("مثلاً ۱۴۰۶-۱۴۰۷")
+        val newYear = addInput("مثلاً 1407-1406")
 
         addButton("افزودن سال تحصیلی جدید") {
             val value = newYear.text.toString().trim()
@@ -529,7 +580,10 @@ class MainActivity : Activity() {
     private fun importCsv(uri: Uri) {
         try {
             val input = contentResolver.openInputStream(uri) ?: return
-            val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
+            val reader = BufferedReader(
+                InputStreamReader(input, Charsets.UTF_8)
+            )
+
             var count = 0
             var line = reader.readLine()
 
@@ -566,7 +620,7 @@ class MainActivity : Activity() {
     private fun attendancePage() {
         setup("ثبت حضور و غیاب روزانه")
 
-        val date = addInput("تاریخ شمسی مانند ۱۴۰۵/۰۹/۱۳")
+        val date = addInput("تاریخ شمسی مانند 1405/09/13")
         date.setText(todayJalali())
 
         val students = db.getStudentPairs(currentYear())
@@ -697,7 +751,7 @@ class MainActivity : Activity() {
             root.addView(typeSpinner)
 
             val score = addInput(
-                "نمره از ۰ تا ۲۰",
+                "نمره از 0 تا 20",
                 InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_DECIMAL
             )
@@ -907,7 +961,7 @@ class SchoolDatabase(context: Context) :
                 name TEXT NOT NULL,
                 code TEXT,
                 class_name TEXT NOT NULL,
-                school_year TEXT DEFAULT '1405-1406'
+                school_year TEXT DEFAULT '1406-1405'
             )
         """.trimIndent())
 
@@ -917,7 +971,7 @@ class SchoolDatabase(context: Context) :
                 student_name TEXT,
                 date TEXT,
                 status TEXT,
-                school_year TEXT DEFAULT '1405-1406'
+                school_year TEXT DEFAULT '1406-1405'
             )
         """.trimIndent())
 
@@ -927,7 +981,7 @@ class SchoolDatabase(context: Context) :
                 student_name TEXT,
                 grade_type TEXT,
                 score REAL,
-                school_year TEXT DEFAULT '1405-1406'
+                school_year TEXT DEFAULT '1406-1405'
             )
         """.trimIndent())
 
@@ -937,7 +991,7 @@ class SchoolDatabase(context: Context) :
                 title TEXT,
                 description TEXT,
                 date TEXT,
-                school_year TEXT DEFAULT '1405-1406'
+                school_year TEXT DEFAULT '1406-1405'
             )
         """.trimIndent())
 
@@ -949,7 +1003,7 @@ class SchoolDatabase(context: Context) :
         """.trimIndent())
 
         db.execSQL(
-            "INSERT INTO school_years(year) VALUES('1405-1406')"
+            "INSERT INTO school_years(year) VALUES('1406-1405')"
         )
     }
 
@@ -958,12 +1012,8 @@ class SchoolDatabase(context: Context) :
         oldVersion: Int,
         newVersion: Int
     ) {
-        db.execSQL("DROP TABLE IF EXISTS students")
-        db.execSQL("DROP TABLE IF EXISTS attendance")
-        db.execSQL("DROP TABLE IF EXISTS grades")
-        db.execSQL("DROP TABLE IF EXISTS activities")
-        db.execSQL("DROP TABLE IF EXISTS school_years")
-        onCreate(db)
+        // برای جلوگیری از پاک شدن اطلاعات قبلی،
+        // در این نسخه جدول‌ها حذف نمی‌شوند.
     }
 
     fun addStudent(
@@ -1210,7 +1260,7 @@ class SchoolDatabase(context: Context) :
         val result = mutableListOf<String>()
 
         val cursor = readableDatabase.rawQuery(
-            "SELECT year FROM school_years ORDER BY year",
+            "SELECT year FROM school_years ORDER BY year DESC",
             null
         )
 
