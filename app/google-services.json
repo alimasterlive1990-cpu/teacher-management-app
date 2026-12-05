@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "66218590052",
+    "project_id": "modiriat-madars",
+    "storage_bucket": "modiriat-madars.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:66218590052:android:89c7974eb07bfb4a700471",
+        "android_client_info": {
+          "package_name": "com.teacher.management"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3l19s1zRsVVdht40pczGWxsMeqKVyq2w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
