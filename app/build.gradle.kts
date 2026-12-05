@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.teacher.management"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 35
         versionCode = 2
         versionName = "1.1"
